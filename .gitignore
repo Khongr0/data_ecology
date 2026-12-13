@@ -6,3 +6,4 @@ vault/
 .ruff_cache/
 demo.secret
 wheels/*.whl
+run-results.json

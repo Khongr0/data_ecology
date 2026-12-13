@@ -117,7 +117,7 @@ def exercise():
         full=full,
         increment=inc,
     )
-    Path("results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
+    Path("run-results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
     print("OK", len(candidates), before["stats"]["index"], after["stats"]["index"])
 
 
