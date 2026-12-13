@@ -1,14 +1,17 @@
 """Run only on an empty demonstration installation."""
 
 import os, secrets, base64, json
-from datetime import date, timedelta
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
-import httpx
+from http.cookiejar import CookieJar
+from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler, Request
+from urllib.parse import quote
+from urllib.error import HTTPError, URLError
 
 
 def sample():
     def ago(days):
-        return str(date.today() - timedelta(days=days))
+        return str(datetime.now(timezone.utc).date() - timedelta(days=days))
 
     for i in range(120):
         j = i - 1 if i % 5 == 4 else i
@@ -40,32 +43,72 @@ def sample():
 
 
 def client():
-    return httpx.Client(
-        base_url=os.getenv("BASE_URL", "http://127.0.0.1:8000"),
-        headers={"X-Eco": "1"},
-        timeout=45,
+    return build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
+
+
+def request(c, path, method, body=None, expected=200):
+    url = "http://127.0.0.1:8000/" + quote(path, safe="/?=&")
+    req = Request(
+        url,
+        method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Content-Type": "application/json", "X-Eco": "1"},
     )
+    try:
+        response = c.open(req, timeout=60)
+    except HTTPError as exc:
+        response = exc
+    with response:
+        payload = json.load(response)
+        if response.code != expected:
+            raise SystemExit(
+                f"{path}: HTTP {response.code}, ожидался {expected}. "
+                + (payload.get("detail", "") if isinstance(payload, dict) else "")
+            )
+        return payload
 
 
 def post(c, path, body=None, expected=200):
-    r = c.post("/" + path, json=body)
-    assert r.status_code == expected, (path, r.status_code, r.text[:200])
-    return r.json()
+    return request(c, path, "POST", body, expected)
 
 
 def state(c):
-    r = c.get("/state")
-    r.raise_for_status()
-    return r.json()
+    return request(c, "state", "GET")
 
 
 def exercise():
     a, o, s, v = [client() for _ in range(4)]
-    assert o.get("/state").status_code == 401
-    post(a, "auth/login", dict(name="admin", pwd=os.environ["ADMIN_PASSWORD"]))
-    assert not state(a)["rows"] and not state(a)["copies"], "Use a fresh demo database"
+    request(o, "state", "GET", expected=401)
+    env = Path(".env")
+    password = os.getenv("ADMIN_PASSWORD")
+    if env.is_file():
+        for line in env.read_text(encoding="utf-8-sig").splitlines():
+            if line.startswith("ADMIN_PASSWORD="):
+                password = line.split("=", 1)[1].strip()
+    if not password:
+        raise SystemExit("Выполните команду в каталоге проекта с файлом .env")
+    post(a, "auth/login", dict(name="admin", pwd=password))
+    current = state(a)
+    if current["rows"] or current["copies"]:
+        raise SystemExit("В реестре уже есть документы или копии. Загрузка отменена.")
+    if not current["online"]:
+        raise SystemExit("Дождитесь запуска MongoDB и повторите команду.")
+    if {"owner", "steward", "auditor"}.intersection(current["accounts"]):
+        raise SystemExit("Демонстрационные логины уже заняты.")
+    if current["rules"] != {
+        "Полис": [180, 1825],
+        "Убыток": [90, 1095],
+        "Расчёт": [30, 365],
+    }:
+        raise SystemExit(
+            "Для воспроизведения результатов нужны исходные сроки хранения."
+        )
     pwd = secrets.token_urlsafe(16)
-    Path("demo.secret").write_text(pwd)
+    try:
+        with open("demo.secret", "x", encoding="ascii") as file:
+            file.write(pwd)
+    except FileExistsError:
+        raise SystemExit("demo.secret уже существует. Пароль не перезаписан.")
     for c, role in [(o, "owner"), (s, "steward"), (v, "auditor")]:
         post(c, "auth/signup", dict(name=role, pwd=pwd))
         if c != o:
@@ -117,9 +160,17 @@ def exercise():
         full=full,
         increment=inc,
     )
-    Path("run-results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
+    Path("run-results.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2)
+    )
     print("OK", len(candidates), before["stats"]["index"], after["stats"]["index"])
 
 
 if __name__ == "__main__":
-    exercise()
+    try:
+        exercise()
+        print(
+            "Готово. Обновите обзор под admin. Пароль для owner, steward и auditor в demo.secret."
+        )
+    except URLError:
+        raise SystemExit("Нет соединения с приложением. Проверьте docker compose ps.")
