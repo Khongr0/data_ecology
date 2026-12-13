@@ -1,1 +1,7 @@
-.env
+*
+!*.py
+!*.js
+!*.html
+!requirements.txt
+!wheels/
+!wheels/*

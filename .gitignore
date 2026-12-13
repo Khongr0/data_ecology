@@ -4,3 +4,5 @@ __pycache__/
 .pytest_cache/
 vault/
 .ruff_cache/
+demo.secret
+wheels/*.whl
