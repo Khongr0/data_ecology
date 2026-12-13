@@ -1,0 +1,6 @@
+fastapi==0.141.1
+uvicorn==0.52.1
+SQLAlchemy==2.1.10
+psycopg[binary]==3.3.10
+pymongo==4.20.3
+cryptography==50.0.0

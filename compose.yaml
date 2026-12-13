@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run init.py}
+    volumes: [sql:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+      retries: 20
+  history:
+    image: mongo:8.0
+    volumes: [mongo:/data/db]
+  web:
+    build: .
+    env_file: .env
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: [copies:/app/vault]
+    depends_on:
+      db:
+        condition: service_healthy
+      history:
+        condition: service_started
+    restart: unless-stopped
+volumes:
+  sql:
+  mongo:
+  copies:
