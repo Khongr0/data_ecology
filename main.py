@@ -246,7 +246,7 @@ class Meta(BaseModel):
     department: str
     series: str = Field(min_length=1)
     version: int = Field(ge=1, le=100000)
-    copy: Literal["оригинал", "резерв", "производная"]
+    copy_type: Literal["оригинал", "резерв", "производная"]
     limit: int = Field(ge=0, le=10**12)
     paid: int = Field(ge=0, le=10**12)
 

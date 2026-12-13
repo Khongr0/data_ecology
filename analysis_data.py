@@ -28,7 +28,7 @@ def assess(rows, rules, dark=90, price=3.0, energy=0.02, budget=10):
         duplicate = x["sha"] in seen
         seen.add(x["sha"])
         old = x["version"] < latest[x["owner"], x["policy"], x["category"], x["series"]]
-        copy = x["copy"] != "оригинал"
+        copy = x["copy_type"] != "оригинал"
         missing = not (x["department"] and x["policy"])
         invalid = not re.fullmatch(r"INS-\d{6}", x["policy"])
         conflict = x["paid"] > x["limit"]
@@ -36,8 +36,8 @@ def assess(rows, rules, dark=90, price=3.0, energy=0.02, budget=10):
         flags = dict(
             duplicate=duplicate,
             old=old,
-            backup=x["copy"] == "резерв",
-            derived=x["copy"] == "производная",
+            backup=x["copy_type"] == "резерв",
+            derived=x["copy_type"] == "производная",
             dark=idle >= dark,
             expired=expired,
             missing=missing,
